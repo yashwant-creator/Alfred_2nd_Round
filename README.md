@@ -43,44 +43,72 @@ The challenge is that risk cannot be evaluated from the action string alone. "Se
 
 ## Architecture Overview
 
-The pipeline has two layers: deterministic pre-processing in code, then LLM judgment. Code handles what can be computed reliably; the LLM handles what requires contextual reasoning.
+```
+                                    ┌─────────┐
+                         Email ───► │  User   │ ◄─── Notification / Reminder
+                                    └────┬────┘
+                                         │
+                              ┌──────────▼──────────────────┐
+                              │            UI                │  React + TypeScript
+                              │  ┌───────┐ ┌─────────┐      │
+                              │  │ Chat  │ │ Content │  LLM │
+                              │  └───────┘ └─────────┘Output│
+                              └──────────┬──────────────────┘
+                                         │
+                    ┌────────────────────▼──────────────────────────┐
+                    │                  FastAPI  (Python)             │
+                    │  ┌─────────────────────────────────────────┐  │
+                    │  │           Orchestrator Agent            │  │
+                    │  └─────────────────────────────────────────┘  │
+                    │                Personal Assistant              │
+                    │  ┌────────────┐  ┌──────────────┐             │
+                    │  │ Chat Agent │  │ Email Agent  │             │  ──► Email Provider
+                    │  └────────────┘  └──────────────┘             │         │
+                    │  ┌─────────────────┐  ┌────────────────────┐  │         ▼
+                    │  │ Calendar Agent  │  │  Reminder Agent    │  │  ──► Messages Provider
+                    │  └─────────────────┘  └────────────────────┘  │
+                    │                       ┌────────────────────┐  │
+                    │                       │    LLM Agent       │  │  ──► OpenAI (gpt-4o-mini)
+                    │                       └────────────────────┘  │
+                    └──────────┬─────────────────┬──────────────────┘
+                               │                 │
+              ┌────────────────▼──┐   ┌──────────▼────────────┐   ┌──────────────┐
+              │  Knowledge Repo   │   │       App DB          │   │ Vector Store │
+              │   (PostgreSQL)    │   │    (PostgreSQL)        │   │   (Qdrant)   │
+              │                   │   │                        │   │              │
+              │  • Instructions   │   │  • Chat / Conversation │   │  • Semantic  │
+              └───────────────────┘   │    History             │   │    Embeddings│
+                                      │  • LLM Output History  │   └──────────────┘
+                                      │    (with Reasoning)    │
+                                      └────────────────────────┘
+```
+
+### Component Responsibilities
+
+| Component | Role |
+|---|---|
+| **UI** | Three-panel React interface — Chat (conversation), Content (email drafts), LLM Output (reasoning debug) |
+| **Orchestrator Agent** | Routes incoming requests to the appropriate specialist agent based on intent |
+| **Chat Agent** | Handles conversational messages, greetings, and general questions using active instructions |
+| **Email Agent** | Collects mandatory fields (recipient, email, core message), generates draft, manages send confirmation |
+| **Calendar Agent** | Manages scheduling and rescheduling requests *(prototype — stub)* |
+| **Reminder Agent** | Collects reminder message and date/time, confirms reminder is set |
+| **LLM Agent** | Calls OpenAI gpt-4o-mini for judgment decisions; injects instructions and conversation history |
+| **Knowledge Repo** | PostgreSQL table storing permanent instructions that shape Alfred's behaviour |
+| **App DB** | PostgreSQL tables storing session state, full chat history, and LLM reasoning output |
+| **Vector Store** | Qdrant database storing message embeddings for semantic similarity search and context retrieval |
+
+### Request Flow
 
 ```
-POST /api/decide
-  │
-  ├─► 1. Signal Computation  (signals.py — deterministic, no LLM)
-  │       ├── reversibility: is the action type undoable?
-  │       ├── externalParty: does this affect someone outside the user?
-  │       ├── holdDetected: did the user previously ask to pause this?
-  │       └── intentResolved: are all key parameters present?
-  │
-  ├─► 2. Short-circuit check
-  │       └── If missingCriticalContext → return ASK_CLARIFYING_QUESTION immediately
-  │           (no LLM call — saves latency and cost when answer is deterministic)
-  │
-  ├─► 3. Prompt Construction  (prompt.py)
-  │       └── Injects action, latest message, full history, user state, and signals
-  │           into a structured user message. System prompt defines rules and output format.
-  │
-  ├─► 4. Failure simulation check (if simulateTimeout or simulateMalformed flags set)
-  │       └── Returns controlled responses for UI testing without real API calls
-  │
-  ├─► 5. OpenAI gpt-4o call  (main.py)
-  │       └── AsyncOpenAI client, 30-second timeout, system + user message
-  │
-  ├─► 6. Output Parsing + Fallback  (parser.py)
-  │       ├── Attempt 1: direct json.loads()
-  │       ├── Attempt 2: extract from markdown code fences
-  │       ├── Attempt 3: regex search for {"decision": ...} object
-  │       ├── Attempt 4: keyword scan for valid decision name in raw text
-  │       └── Fallback: CONFIRM_BEFORE_EXECUTING with safe-mode rationale
-  │
-  └─► 7. Response — decision, rationale, signals, prompt, raw output, parse trace
+User Input
+  → Orchestrator Agent
+      ├── Greeting?        → Chat Agent (instant, no LLM)
+      ├── Email intent?    → Email Agent (state machine — collect fields → draft → confirm → send)
+      ├── Reminder intent? → Reminder Agent (state machine — collect message + datetime → confirm)
+      ├── Question?        → Chat Agent (LLM with instructions + history)
+      └── Other action?    → LLM Agent (full decision pipeline with signals)
 ```
-
-**Why split between code and LLM?**
-
-Deterministic signals computed in code are cheap, instant, and always correct for their specific checks. They also make the LLM's job easier — instead of asking the model to figure out whether a recipient is missing, we tell it explicitly. This reduces hallucination risk and makes failure modes predictable. The LLM is reserved for the judgment call that actually requires contextual reasoning.
 
 ---
 

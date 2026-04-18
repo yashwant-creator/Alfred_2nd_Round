@@ -23,14 +23,30 @@ export interface Signals {
   missingCriticalContext: boolean
 }
 
+export interface DraftEmail {
+  to: string
+  subject: string
+  body: string
+}
+
 export interface DecideResponse {
   decision: Decision
   rationale: string
+  userMessage: string
   clarifyingQuestion?: string | null
   signals: Signals
   promptSent: string | null
   rawModelOutput: string | null
   parsedDecision: string
+  sessionId: string
+  draftEmail: DraftEmail | null
+}
+
+export interface ChatTurn {
+  action: string
+  latestMessage: string
+  response?: DecideResponse
+  errorMessage?: string
 }
 
 export interface Scenario {
