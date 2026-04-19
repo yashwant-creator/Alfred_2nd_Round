@@ -2,6 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+
 ## Project Overview
 
 This is a prototype of **alfred_'s Execution Decision Layer** — a system that decides, given a proposed action and conversation context, whether to:
@@ -24,11 +25,11 @@ This is a **contextual conversation decision problem**, not a one-shot classific
 
 ## Tech Stack
 
-- **Frontend:** Vite + React 18 with TypeScript
-- **Backend:** FastAPI (Python)
-- **LLM:** OpenAI API (`gpt-4o`)
+- **Frontend:** React js
+- **Backend:** Fast API
+- **LLM:** Anthropic Claude API (`claude-sonnet-4-6`) with prompt caching
 - **Styling:** Tailwind CSS (minimal polish, functionality first)
-- **Structure:** Monorepo — `frontend/` and `backend/`
+- **Deploy:** Not yet decided
 
 ## Architecture
 
@@ -109,31 +110,33 @@ All three must be handled; at least one must be **triggerable from the UI**:
 ## Commands
 
 ```bash
-# Backend (from backend/)
-pip install -r requirements.txt
-cp .env.example .env   # add your ANTHROPIC_API_KEY
-uvicorn main:app --reload --port 8000
-
-# Frontend (from frontend/)
+# Install dependencies
 npm install
-npm run dev            # runs on http://localhost:5173
+
+# Run dev server
+npm run dev
+
+# Build
+npm run build
+
+# Type check
+npx tsc --noEmit
+
+# Lint
+npm run lint
 ```
 
 ## Environment Variables
 
 ```
-# backend/.env
-OPENAI_API_KEY=      # Required for OpenAI API calls
+ANTHROPIC_API_KEY=      # Required for Claude API calls
 ```
 
-## Key Files
+## Key Files (once scaffolded)
 
-- `frontend/src/App.tsx` — main UI layout
-- `frontend/src/components/InputPanel.tsx` — action/history input + scenario loader
-- `frontend/src/components/DecisionPanel.tsx` — decision badge + rationale + signals
-- `frontend/src/components/DebugPanel.tsx` — expandable debug view
-- `backend/main.py` — FastAPI app + `/api/decide` + `/api/scenarios`
-- `backend/signals.py` — deterministic signal computation
-- `backend/prompt.py` — prompt construction with prompt caching
-- `backend/parser.py` — model output parsing + fallback
-- `backend/scenarios.py` — 6 preloaded example scenarios
+- `app/page.tsx` — main UI
+- `app/api/decide/route.ts` — decision pipeline endpoint
+- `lib/signals.ts` — deterministic signal computation
+- `lib/prompt.ts` — prompt construction
+- `lib/parser.ts` — model output parsing + fallback
+- `lib/scenarios.ts` — preloaded example scenarios

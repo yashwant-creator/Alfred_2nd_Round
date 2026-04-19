@@ -14,13 +14,38 @@ export interface UserState {
   trustLevel: 'standard' | 'elevated' | 'restricted'
 }
 
+export interface ExecutionAttributes {
+  is_external_recipient: boolean
+  is_irreversible: boolean
+  contains_money_or_legal_language: boolean
+  missing_required_slots: boolean
+  missing_slot_names: string[]
+  ambiguous_reference: boolean
+  prior_confirmation_revoked: boolean
+  high_impact: boolean
+  low_confidence_parse: boolean
+}
+
+export interface Taxonomy {
+  domain: string
+  intent: string
+  target_entity: string
+  slots: Record<string, string>
+  execution_attributes: ExecutionAttributes
+}
+
 export interface Signals {
+  taxonomy: Taxonomy
   reversible: boolean
   externalParty: boolean
   holdDetected: boolean
   intentResolved: boolean
   missingParams: string[]
   missingCriticalContext: boolean
+  containsMoneyOrLegal: boolean
+  ambiguousReference: boolean
+  highImpact: boolean
+  lowConfidenceParse: boolean
 }
 
 export interface DraftEmail {

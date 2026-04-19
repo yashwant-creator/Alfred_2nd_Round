@@ -1,3 +1,4 @@
+import json
 from typing import List, Dict, Any
 
 SYSTEM_PROMPT = """You are the Execution Decision Layer for alfred_, an AI chief of staff.
@@ -44,6 +45,8 @@ def build_prompt(
     else:
         history_text = "  (no prior conversation)"
 
+    taxonomy = signals.get("taxonomy", {})
+    exec_attrs = taxonomy.get("execution_attributes", {})
     missing_note = (
         f"missing: {', '.join(signals['missingParams'])}"
         if signals["missingParams"]
@@ -62,10 +65,18 @@ def build_prompt(
 ## User State
 - Trust Level: {user_state.get("trustLevel", "standard")}
 
-## Pre-Computed Signals
+## Structured Action Parse (deterministic — treat as ground truth)
+```json
+{json.dumps(taxonomy, indent=2)}
+```
+
+## Execution Decision Signals (do not override)
 - Reversible: {signals["reversible"]} — {"action can be undone" if signals["reversible"] else "action CANNOT be undone"}
-- External Party Affected: {signals["externalParty"]} — {"affects external parties" if signals["externalParty"] else "internal only"}
-- Hold Detected in History: {signals["holdDetected"]} — {"user previously asked to hold this action" if signals["holdDetected"] else "no prior hold"}
+- External Party: {signals["externalParty"]}
+- Prior Confirmation Revoked: {signals["holdDetected"]}
 - Intent Resolved: {signals["intentResolved"]} — {missing_note}
+- Contains Money/Legal Language: {signals.get("containsMoneyOrLegal", False)}
+- Ambiguous Reference: {signals.get("ambiguousReference", False)}
+- High Impact: {signals.get("highImpact", False)}
 
 Based on the above, output your decision as a JSON object."""

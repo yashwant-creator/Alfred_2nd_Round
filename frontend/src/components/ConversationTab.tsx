@@ -1,4 +1,4 @@
-import { DecideResponse, Decision } from '../types'
+import { DecideResponse, Decision, Taxonomy } from '../types'
 
 const DECISION_CONFIG: Record<Decision, { label: string; color: string; bg: string; dot: string; icon: string }> = {
   EXECUTE_SILENTLY:         { label: 'Execute Silently',         color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', dot: 'bg-emerald-500', icon: '✓' },
@@ -60,22 +60,69 @@ export default function ConversationTab({ response, loading }: Props) {
         </div>
       )}
 
-      {/* Signals */}
+      {/* Taxonomy */}
+      {response.signals.taxonomy && (
+        <TaxonomyCard taxonomy={response.signals.taxonomy} />
+      )}
+
+      {/* Execution signals */}
       <div className="bg-slate-50 rounded-xl border border-slate-100 p-4">
-        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Signals</p>
+        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Execution Signals</p>
         <div className="grid grid-cols-2 gap-2">
-          <Signal label="Reversible"      value={response.signals.reversible} />
-          <Signal label="External Party"  value={response.signals.externalParty} invert />
-          <Signal label="Hold Detected"   value={response.signals.holdDetected} invert />
-          <Signal label="Intent Resolved" value={response.signals.intentResolved} />
+          <Signal label="Reversible"       value={response.signals.reversible} />
+          <Signal label="External Party"   value={response.signals.externalParty} invert />
+          <Signal label="Prior Hold"       value={response.signals.holdDetected} invert />
+          <Signal label="Intent Resolved"  value={response.signals.intentResolved} />
+          <Signal label="Money / Legal"    value={response.signals.containsMoneyOrLegal} invert />
+          <Signal label="Ambiguous Ref"    value={response.signals.ambiguousReference} invert />
+          <Signal label="High Impact"      value={response.signals.highImpact} invert />
         </div>
-        {response.signals.missingParams.length > 0 && (
+        {response.signals.missingParams?.length > 0 && (
           <p className="mt-3 text-xs text-amber-600 font-medium">
-            Missing: {response.signals.missingParams.join(', ')}
+            Missing slots: {response.signals.missingParams.join(', ')}
           </p>
         )}
       </div>
     </div>
+  )
+}
+
+function TaxonomyCard({ taxonomy }: { taxonomy: Taxonomy }) {
+  const slots = Object.entries(taxonomy.slots ?? {})
+  return (
+    <div className="bg-slate-50 rounded-xl border border-slate-100 p-4">
+      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Action Taxonomy</p>
+      <div className="flex flex-wrap gap-2 mb-3">
+        <Badge label="domain"  value={taxonomy.domain} color="indigo" />
+        <Badge label="intent"  value={taxonomy.intent} color="violet" />
+        <Badge label="target"  value={taxonomy.target_entity} color="slate" />
+      </div>
+      {slots.length > 0 && (
+        <div className="mt-2">
+          <p className="text-xs text-slate-400 mb-1.5">Extracted slots</p>
+          <div className="flex flex-wrap gap-1.5">
+            {slots.map(([k, v]) => (
+              <span key={k} className="text-xs bg-white border border-slate-200 rounded-md px-2 py-0.5 text-slate-600">
+                <span className="text-slate-400">{k}:</span> {String(v)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Badge({ label, value, color }: { label: string; value: string; color: string }) {
+  const colors: Record<string, string> = {
+    indigo: 'bg-indigo-50 text-indigo-700 border-indigo-100',
+    violet: 'bg-violet-50 text-violet-700 border-violet-100',
+    slate:  'bg-slate-100 text-slate-600 border-slate-200',
+  }
+  return (
+    <span className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${colors[color] ?? colors.slate}`}>
+      <span className="opacity-60">{label}/</span>{value}
+    </span>
   )
 }
 

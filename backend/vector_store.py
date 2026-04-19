@@ -18,7 +18,11 @@ _openai: AsyncOpenAI | None = None
 def _get_qdrant() -> AsyncQdrantClient:
     global _qdrant
     if _qdrant is None:
-        _qdrant = AsyncQdrantClient(host="localhost", port=6333)
+        qdrant_url = os.getenv("QDRANT_URL")
+        if qdrant_url:
+            _qdrant = AsyncQdrantClient(url=qdrant_url, api_key=os.getenv("QDRANT_API_KEY"))
+        else:
+            _qdrant = AsyncQdrantClient(":memory:")
     return _qdrant
 
 
