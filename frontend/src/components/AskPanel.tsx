@@ -45,12 +45,14 @@ export default function AskPanel({ turns, loading, action, setAction, onSubmit }
 
         {turns.map((turn, i) => (
           <div key={i} className="flex flex-col gap-2">
-            {/* User bubble */}
-            <div className="flex justify-end">
-              <div className="max-w-[78%] bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 text-sm shadow-sm">
-                <p className="font-medium leading-relaxed">{turn.action}</p>
+            {/* User bubble — hidden for silent scenarios */}
+            {turn.action && (
+              <div className="flex justify-end">
+                <div className="max-w-[78%] bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 text-sm shadow-sm">
+                  <p className="font-medium leading-relaxed">{turn.action}</p>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Error bubble */}
             {turn.errorMessage && (
@@ -63,7 +65,7 @@ export default function AskPanel({ turns, loading, action, setAction, onSubmit }
             )}
 
             {/* Alfred bubble */}
-            {turn.response && (
+            {turn.response && !turn.hideResponse && (
               <div className="flex justify-start">
                 <div className="max-w-[78%] bg-white border border-slate-100 rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm">
                   <p className="text-xs font-semibold text-indigo-400 mb-1">alfred_</p>

@@ -19,7 +19,8 @@ from parser import parse_output
 from prompt import SYSTEM_PROMPT, build_prompt
 from scenarios import SCENARIOS
 from signals import compute_signals
-from email_collector import is_email_intent, get_pending_email, start_email_collection, process_email_input
+from email_collector import is_email_intent, get_pending_email, start_email_collection, process_email_input, _contains_bias, CONTENT_REJECTION_MESSAGE
+from email_sender import is_send_approval, get_pending_send, save_pending_send, clear_pending_send, send_email
 from reminder_collector import (
     is_reminder_intent, get_pending_reminder,
     start_reminder_collection, process_reminder_input, build_confirmation
@@ -303,28 +304,80 @@ async def decide(req: DecideRequest):
             await upsert_message(session_id, user_msg.id, "user", req.latestMessage)
         await db.commit()
 
+    # ── Email send approval — user confirmed sending the draft ───────
+    pending_send = await get_pending_send(session_id)
+    if pending_send and is_send_approval(req.action):
+        to = pending_send.get("to", "")
+        subject = pending_send.get("subject", "")
+        body = pending_send.get("body", "")
+        recipient_name = pending_send.get("recipient_name", "the recipient")
+        await clear_pending_send(session_id)
+
+        success, detail = send_email(to, subject, body)
+        if success:
+            msg = f"Your email has been sent successfully to {recipient_name} ({to}). Is there anything else I can help you with?"
+        else:
+            msg = f"I wasn't able to send the email. {detail} Please check your email settings and try again."
+
+        await _save_assistant_message(session_id, msg)
+        return {
+            "decision": "EXECUTE_SILENTLY" if success else "REFUSE_ESCALATE",
+            "rationale": msg,
+            "userMessage": msg,
+            "clarifyingQuestion": None,
+            "signals": {"route": "email_send"},
+            "promptSent": f"User approved sending email to {to}",
+            "rawModelOutput": detail,
+            "parsedDecision": "EMAIL_SENT" if success else "EMAIL_SEND_FAILED",
+            "sessionId": session_id, "draftEmail": None,
+        }
+
     # ── Email collection state machine (code-based, no LLM) ──────────
     pending = await get_pending_email(session_id)
 
     if pending is not None:
         # Already collecting — process user's latest answer
-        question, completed = await process_email_input(session_id, req.action)
+        question, completed, content_rejected = await process_email_input(session_id, req.action)
         if question:
             await _save_assistant_message(session_id, question)
+            decision = "REFUSE_ESCALATE" if content_rejected else "ASK_CLARIFYING_QUESTION"
+            parsed = "CONTENT_REJECTED — biased/discriminatory content detected" if content_rejected else "EMAIL_COLLECTION — collecting mandatory fields"
             return {
-                "decision": "ASK_CLARIFYING_QUESTION",
+                "decision": decision,
                 "rationale": question,
                 "userMessage": question,
-                "clarifyingQuestion": question,
-                "signals": {"route": "email_collection"},
+                "clarifyingQuestion": None if content_rejected else question,
+                "signals": {"route": "email_collection", "contentRejected": content_rejected},
                 "promptSent": f"Email collection in progress.\nUser input: {req.action}",
-                "rawModelOutput": f"Next question: {question}",
-                "parsedDecision": "EMAIL_COLLECTION — collecting mandatory fields",
+                "rawModelOutput": f"Content safety check: {'REJECTED' if content_rejected else 'PASSED'}",
+                "parsedDecision": parsed,
                 "sessionId": session_id, "draftEmail": None,
             }
         if completed:
+            # Safety net: re-check bias on core_message before generating draft
+            if _contains_bias(completed.get("core_message", "")):
+                await start_email_collection(session_id)
+                msg = CONTENT_REJECTION_MESSAGE
+                await _save_assistant_message(session_id, msg)
+                return {
+                    "decision": "REFUSE_ESCALATE",
+                    "rationale": msg,
+                    "userMessage": msg,
+                    "clarifyingQuestion": None,
+                    "signals": {"route": "email_collection", "contentRejected": True},
+                    "promptSent": "Safety net bias check on core_message",
+                    "rawModelOutput": "CONTENT_REJECTED — bias detected at draft generation stage",
+                    "parsedDecision": "CONTENT_REJECTED — biased content blocked before draft",
+                    "sessionId": session_id, "draftEmail": None,
+                }
             draft = await _generate_draft_email_from_fields(completed)
-            msg = "I've prepared your draft email. Please review it in the Content tab. Let me know if you'd like any changes, or confirm to send it."
+            await save_pending_send(session_id, {
+                "to": completed.get("recipient_email"),
+                "subject": draft.get("subject", ""),
+                "body": draft.get("body", ""),
+                "recipient_name": completed.get("recipient_name"),
+            })
+            msg = "I've prepared your draft email. Please review it in the Content tab. Type 'send it' or 'yes' to send, or let me know if you'd like any changes."
             await _save_assistant_message(session_id, msg)
             return {
                 "decision": "CONFIRM_BEFORE_EXECUTING",

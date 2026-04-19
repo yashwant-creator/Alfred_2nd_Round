@@ -48,66 +48,77 @@ The challenge is that risk cannot be evaluated from the action string alone. "Se
                          Email ───► │  User   │ ◄─── Notification / Reminder
                                     └────┬────┘
                                          │
-                              ┌──────────▼──────────────────┐
-                              │            UI                │  React + TypeScript
-                              │  ┌───────┐ ┌─────────┐      │
-                              │  │ Chat  │ │ Content │  LLM │
-                              │  └───────┘ └─────────┘Output│
-                              └──────────┬──────────────────┘
+                              ┌──────────▼──────────────────────┐
+                              │              UI                  │  React + TypeScript
+                              │  ┌───────┐ ┌─────────┐ ┌──────┐ │
+                              │  │ Chat  │ │ Content │ │ LLM  │ │
+                              │  │ Panel │ │  Tab    │ │Debug │ │
+                              │  └───────┘ └─────────┘ └──────┘ │
+                              └──────────┬──────────────────────┘
                                          │
                     ┌────────────────────▼──────────────────────────┐
                     │                  FastAPI  (Python)             │
                     │  ┌─────────────────────────────────────────┐  │
-                    │  │           Orchestrator Agent            │  │
+                    │  │         Request Router  (main.py)       │  │
                     │  └─────────────────────────────────────────┘  │
                     │                Personal Assistant              │
-                    │  ┌────────────┐  ┌──────────────┐             │
-                    │  │ Chat Agent │  │ Email Agent  │             │  ──► Email Provider
-                    │  └────────────┘  └──────────────┘             │         │
-                    │  ┌─────────────────┐  ┌────────────────────┐  │         ▼
-                    │  │ Calendar Agent  │  │  Reminder Agent    │  │  ──► Messages Provider
-                    │  └─────────────────┘  └────────────────────┘  │
-                    │                       ┌────────────────────┐  │
-                    │                       │    LLM Agent       │  │  ──► OpenAI (gpt-4o-mini)
-                    │                       └────────────────────┘  │
+                    │  ┌──────────────────┐  ┌──────────────────┐  │
+                    │  │  Greeting Handler │  │ Email Collector  │  │  ──► email_sender.py
+                    │  │  (instant reply)  │  │ (email_collector)│  │         │
+                    │  └──────────────────┘  └──────────────────┘  │         ▼
+                    │  ┌──────────────────┐  ┌──────────────────┐  │    SMTP Server
+                    │  │Conversational    │  │Reminder Collector│  │
+                    │  │Handler (main.py) │  │(reminder_collect)│  │
+                    │  └──────────────────┘  └──────────────────┘  │
+                    │  ┌──────────────────────────────────────────┐ │
+                    │  │   Decision Pipeline  (main.py)           │ │  ──► OpenAI (gpt-4o-mini)
+                    │  │   signals.py → prompt.py → parser.py    │ │
+                    │  └──────────────────────────────────────────┘ │
                     └──────────┬─────────────────┬──────────────────┘
                                │                 │
               ┌────────────────▼──┐   ┌──────────▼────────────┐   ┌──────────────┐
               │  Knowledge Repo   │   │       App DB          │   │ Vector Store │
               │   (PostgreSQL)    │   │    (PostgreSQL)        │   │   (Qdrant)   │
               │                   │   │                        │   │              │
-              │  • Instructions   │   │  • Chat / Conversation │   │  • Semantic  │
-              └───────────────────┘   │    History             │   │    Embeddings│
-                                      │  • LLM Output History  │   └──────────────┘
-                                      │    (with Reasoning)    │
-                                      └────────────────────────┘
+              │  • Instructions   │   │  • Sessions            │   │  • Message   │
+              │    (instructions  │   │  • Chat Messages       │   │    Embeddings│
+              │     table)        │   │    (messages table)    │   │    (1536-dim)│
+              └───────────────────┘   └────────────────────────┘   └──────────────┘
 ```
 
 ### Component Responsibilities
 
-| Component | Role |
-|---|---|
-| **UI** | Three-panel React interface — Chat (conversation), Content (email drafts), LLM Output (reasoning debug) |
-| **Orchestrator Agent** | Routes incoming requests to the appropriate specialist agent based on intent |
-| **Chat Agent** | Handles conversational messages, greetings, and general questions using active instructions |
-| **Email Agent** | Collects mandatory fields (recipient, email, core message), generates draft, manages send confirmation |
-| **Calendar Agent** | Manages scheduling and rescheduling requests *(prototype — stub)* |
-| **Reminder Agent** | Collects reminder message and date/time, confirms reminder is set |
-| **LLM Agent** | Calls OpenAI gpt-4o-mini for judgment decisions; injects instructions and conversation history |
-| **Knowledge Repo** | PostgreSQL table storing permanent instructions that shape Alfred's behaviour |
-| **App DB** | PostgreSQL tables storing session state, full chat history, and LLM reasoning output |
-| **Vector Store** | Qdrant database storing message embeddings for semantic similarity search and context retrieval |
+| Component | File(s) | Role |
+|---|---|---|
+| **UI** | `App.tsx`, `AskPanel.tsx`, `Sidebar.tsx` | Three-panel React interface — Chat, Content (email drafts), Decision Type / LLM Reasoning tabs |
+| **Request Router** | `main.py` | Routes each request through the correct handler based on intent detection order |
+| **Greeting Handler** | `main.py` — `_is_greeting()` | Instant warm response, zero LLM calls |
+| **Email Collector** | `email_collector.py` | State machine — collects recipient name, email, core message one at a time, stores state in session |
+| **Email Sender** | `email_sender.py` | Detects send approval, sends email via SMTP, clears pending state |
+| **Reminder Collector** | `reminder_collector.py` | State machine — collects reminder message, date, time, returns confirmation |
+| **Conversational Handler** | `main.py` — `_conversational_reply()` | Handles questions using active instructions + recent history, calls gpt-4o-mini |
+| **Decision Pipeline** | `signals.py` → `prompt.py` → `parser.py` | Computes deterministic signals, builds prompt, calls gpt-4o-mini, parses response with fallback |
+| **Knowledge Repo** | `models.py` — `Instruction` table | PostgreSQL table storing permanent instructions loaded on every LLM call |
+| **App DB** | `models.py` — `Session` + `ChatMessage` tables | Stores session state (including pending email/reminder), full conversation history |
+| **Vector Store** | `vector_store.py` | Qdrant collection storing 1536-dim message embeddings for semantic search |
 
 ### Request Flow
 
 ```
-User Input
-  → Orchestrator Agent
-      ├── Greeting?        → Chat Agent (instant, no LLM)
-      ├── Email intent?    → Email Agent (state machine — collect fields → draft → confirm → send)
-      ├── Reminder intent? → Reminder Agent (state machine — collect message + datetime → confirm)
-      ├── Question?        → Chat Agent (LLM with instructions + history)
-      └── Other action?    → LLM Agent (full decision pipeline with signals)
+User Input (POST /api/decide)
+  → Request Router (main.py)
+      ├── Greeting detected?          → Greeting Handler (instant reply, no LLM)
+      ├── Send approval detected?     → Email Sender (send via SMTP, confirm)
+      ├── Pending email in session?   → Email Collector (next field question or draft ready)
+      ├── Email intent detected?      → Email Collector (start field collection)
+      ├── Pending reminder in session?→ Reminder Collector (next field or confirmation)
+      ├── Reminder intent detected?   → Reminder Collector (start field collection)
+      ├── Conversational question?    → Conversational Handler (LLM + instructions)
+      └── Any other action?           → Decision Pipeline
+                                            signals.py  (deterministic signals)
+                                            prompt.py   (build prompt)
+                                            gpt-4o-mini (judgment call)
+                                            parser.py   (parse + fallback)
 ```
 
 ---
@@ -955,3 +966,47 @@ Keeping them in the request body means the debug panel can show `promptSent` alo
 **Why `gpt-4o` instead of a smaller model?**
 
 The decision task requires nuanced judgment over conversation history. Smaller models tend to miss subtle signals (like a hold that was issued implicitly rather than explicitly) and are more likely to produce malformed JSON. `gpt-4o` is the correct trade-off between quality and cost for a prototype.
+
+---
+
+## What I'd Build Next
+
+If I owned this for the next 6 months, here is the roadmap I'd follow — roughly in priority order.
+
+### Months 1–2: Make the actions real
+
+The decision layer works. What's missing is real execution behind it.
+
+- **Google Calendar integration** — wire "accept meeting" and "reschedule" to the Calendar API so they actually modify the user's calendar, not just simulate a response
+- **Live reminder delivery** — replace the in-memory confirmation with a persistent job queue (APScheduler or Celery + Redis) that fires the reminder at the specified time via push notification or email
+- **IMAP / Gmail API** — connect "summarize last 3 emails" to a real mailbox so the fetch, summarization, and reply flow is end-to-end
+
+### Months 2–3: Expand the action surface
+
+Each new action type stress-tests the decision layer and reveals edge cases in signal computation.
+
+- **Slack / Teams message sending** — same state-machine pattern as email: collect recipient + message, confirm, send via API
+- **Document actions** — draft a reply from a full email thread; create a Google Doc from bullet-point notes
+- **Proactive actions** — detect patterns across sessions ("you confirm payment reminders every Friday") and surface them as suggested actions
+
+### Months 3–4: Fix the trust model
+
+`trustLevel: standard | elevated | restricted` is defined but unused. This is the highest-leverage safety gap.
+
+- **Apply trust levels in the decision prompt** — elevated users skip confirmation on low-risk irreversible actions; restricted users require confirmation even on reversible ones
+- **Audit log** — every executed action recorded with the decision, rationale, signals, and user who approved it — the foundation for enterprise governance
+- **Action rollback** — for reversible actions (reminders, drafts), expose an undo within a short window post-execution
+
+### Months 4–5: Smarter signal computation
+
+The current keyword-based signal computation misses paraphrases ("fire off that note to Sarah" doesn't trigger email detection, "let's push the 3pm" doesn't trigger rescheduling).
+
+- **Intent classification pass** — add a small, fast first-pass LLM call to classify intent and extract entities (recipient, amount, time) as structured fields; feed those into the decision prompt as signals instead of raw keyword flags
+- **Few-shot retrieval from Qdrant** — use the vector store (currently underused) to retrieve semantically similar past decisions and inject them as examples, improving consistency on novel inputs
+- **LLM-based content moderation** — replace the regex/keyword bias filter with a moderation API call for higher accuracy and lower false-positive rate on edge cases
+
+### Month 6: Multi-user and observability
+
+- **Org-level policy rules** — "financial commitments over $10k always require two approvals", configurable per team
+- **Per-user instruction sets** — each user can define their own standing preferences ("always confirm before sending to external parties")
+- **Decision analytics dashboard** — distribution of decision types over time, most common clarifying questions, actions confirmed vs. refused, average latency — gives operations teams visibility into what alfred_ is doing and why

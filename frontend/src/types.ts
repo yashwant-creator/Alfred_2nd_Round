@@ -47,6 +47,7 @@ export interface ChatTurn {
   latestMessage: string
   response?: DecideResponse
   errorMessage?: string
+  hideResponse?: boolean
 }
 
 export interface Scenario {
