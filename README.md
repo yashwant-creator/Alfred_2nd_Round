@@ -97,7 +97,8 @@ The challenge is that risk cannot be evaluated from the action string alone. "Se
 | **Email Sender** | `email_sender.py` | Detects send approval, sends email via SMTP, clears pending state |
 | **Reminder Collector** | `reminder_collector.py` | State machine — collects reminder message, date, time, returns confirmation |
 | **Conversational Handler** | `main.py` — `_conversational_reply()` | Handles questions using active instructions + recent history, calls gpt-4o-mini |
-| **Decision Pipeline** | `signals.py` → `prompt.py` → `parser.py` | Computes deterministic signals, builds prompt, calls gpt-4o-mini, parses response with fallback |
+| **Taxonomy Handler** | `signals.py` — `compute_signals()` | Classifies domain, intent, target entity, extracts slots, and computes execution attributes — all deterministically before the LLM is called |
+| **Decision Pipeline** | `signals.py` → `prompt.py` → `parser.py` | Receives taxonomy output, builds prompt with structured signals, calls gpt-4o-mini, parses response with fallback |
 | **Knowledge Repo** | `models.py` — `Instruction` table | PostgreSQL table storing permanent instructions loaded on every LLM call |
 | **App DB** | `models.py` — `Session` + `ChatMessage` tables | Stores session state (including pending email/reminder), full conversation history |
 | **Vector Store** | `vector_store.py` | Qdrant collection storing 1536-dim message embeddings for semantic search |
