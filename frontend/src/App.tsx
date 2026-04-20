@@ -42,6 +42,8 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState<RightTab>('content')
   const [activeNav, setActiveNav] = useState<string>('')
+  const [simulateTimeout, setSimulateTimeout] = useState(false)
+  const [simulateMalformed, setSimulateMalformed] = useState(false)
 
   // Per-scenario isolated sessions keyed by scenario label
   const [scenarioSessions, setScenarioSessions] = useState<Record<string, ScenarioSession>>({})
@@ -100,8 +102,8 @@ export default function App() {
           latestMessage: submittedAction,
           conversationHistory,
           userState,
-          simulateTimeout: false,
-          simulateMalformed: false,
+          simulateTimeout,
+          simulateMalformed,
           sessionId: effectiveSessionId,
         }),
       })
@@ -228,6 +230,10 @@ export default function App() {
             action={action}
             setAction={setAction}
             onSubmit={() => handleSubmit()}
+            simulateTimeout={simulateTimeout}
+            simulateMalformed={simulateMalformed}
+            onToggleTimeout={() => setSimulateTimeout(v => !v)}
+            onToggleMalformed={() => setSimulateMalformed(v => !v)}
           />
         </main>
 

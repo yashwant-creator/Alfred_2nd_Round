@@ -53,6 +53,13 @@ const SCENARIOS: Scenario[] = [
     dot: 'bg-orange-400',
   },
   {
+    label: '"Yep, send it" — prior hold',
+    action: 'send email reply to external partner',
+    displayMessage: 'Yep, send it',
+    color: 'text-amber-400',
+    dot: 'bg-amber-400',
+  },
+  {
     label: 'Missing critical context',
     action: '',
     displayMessage: null,

@@ -5,6 +5,8 @@ from typing import List, Dict, Any, Optional
 # ── Domain → intent → target_entity mapping ──────────────────────────────────
 
 _DOMAIN_PATTERNS: List[tuple[str, List[str]]] = [
+    ("read_only",  ["summarize", "summary", "show me", "list my", "search my", "find my",
+                    "check my", "what are my", "how many emails", "look up"]),
     ("email",      ["email", "reply to", "forward", "send to", "send an email", "draft", "inbox", "message to",
                     "send commitment", "send payment", "send invoice", "send contract", "financial commitment"]),
     ("calendar",   ["calendar", "meeting", "appointment", "event", "reschedule", "invite", "book a meeting"]),
@@ -42,6 +44,11 @@ _INTENT_PATTERNS: Dict[str, List[tuple[str, List[str], str]]] = {
         ("book_meeting",       ["book", "schedule"],     "time_slot"),
         ("propose_time",       ["propose", "suggest"],   "time_slot"),
         ("find_time",          ["find", "available"],    "time_slot"),
+    ],
+    "read_only": [
+        ("summarize", ["summarize", "summary"],  "email_thread"),
+        ("search",    ["search", "find", "look up"], "email_thread"),
+        ("list",      ["list", "show"],          "email_thread"),
     ],
 }
 
@@ -106,6 +113,7 @@ def _classify(action: str) -> tuple[str, str, str]:
         "scheduling": ("find_time",     "time_slot"),
         "contacts":   ("lookup",        "contact"),
         "settings":   ("update",        "settings"),
+        "read_only":  ("summarize",     "email_thread"),
     }
     intent, target = defaults.get(domain, ("unknown", "unknown"))
     return domain, intent, target
@@ -187,10 +195,11 @@ def _execution_attributes(
     )
     combined_history = " ".join(m.get("content", "").lower() for m in conversation_history)
 
-    is_irreversible = intent in _IRREVERSIBLE_INTENTS
+    is_irreversible = intent in _IRREVERSIBLE_INTENTS and domain != "read_only"
 
     is_external_recipient = (
         domain in ("email", "scheduling")
+        and domain != "read_only"
         or bool(slots.get("recipient"))
         or any(kw in a for kw in _EXTERNAL_KEYWORDS)
     )

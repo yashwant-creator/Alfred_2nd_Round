@@ -7,9 +7,13 @@ interface Props {
   action: string
   setAction: (v: string) => void
   onSubmit: () => void
+  simulateTimeout: boolean
+  simulateMalformed: boolean
+  onToggleTimeout: () => void
+  onToggleMalformed: () => void
 }
 
-export default function AskPanel({ turns, loading, action, setAction, onSubmit }: Props) {
+export default function AskPanel({ turns, loading, action, setAction, onSubmit, simulateTimeout, simulateMalformed, onToggleTimeout, onToggleMalformed }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -91,6 +95,19 @@ export default function AskPanel({ turns, loading, action, setAction, onSubmit }
         )}
 
         <div ref={bottomRef} />
+      </div>
+
+      {/* Failure simulation toggles */}
+      <div className="px-6 py-2 border-t border-slate-100 flex items-center gap-4">
+        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Simulate failure:</span>
+        <label className={`flex items-center gap-1.5 cursor-pointer select-none text-xs font-medium ${simulateTimeout ? 'text-amber-600' : 'text-slate-400'}`}>
+          <input type="checkbox" checked={simulateTimeout} onChange={onToggleTimeout} className="accent-amber-500" />
+          Timeout
+        </label>
+        <label className={`flex items-center gap-1.5 cursor-pointer select-none text-xs font-medium ${simulateMalformed ? 'text-rose-600' : 'text-slate-400'}`}>
+          <input type="checkbox" checked={simulateMalformed} onChange={onToggleMalformed} className="accent-rose-500" />
+          Malformed output
+        </label>
       </div>
 
       {/* Input bar */}
