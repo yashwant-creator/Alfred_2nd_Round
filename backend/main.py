@@ -3,12 +3,15 @@ import os
 import uuid
 import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import List, Optional
 
 from openai import AsyncOpenAI
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -126,7 +129,7 @@ app = FastAPI(title="alfred_ Decision Layer", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -652,3 +655,17 @@ class SearchRequest(BaseModel):
 async def search(req: SearchRequest):
     results = await search_similar(req.query, req.limit, req.sessionId)
     return {"results": results}
+
+
+# ── Serve frontend static files (production) ──────────────────────────────────
+_FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
+
+if _FRONTEND_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=_FRONTEND_DIST / "assets"), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        file_path = _FRONTEND_DIST / full_path
+        if file_path.is_file():
+            return FileResponse(file_path)
+        return FileResponse(_FRONTEND_DIST / "index.html")
